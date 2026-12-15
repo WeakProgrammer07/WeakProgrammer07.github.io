@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="only dark" />
+  <title>liam@sfu: ~</title>
+  <style>
+    :root {
+      color-scheme: only dark;
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #8b949e;
+      --dir: #58a6ff;
+      --link: #58a6ff;
+      --ok: #3fb950;
+      --err: #f85149;
+      --scrollbar-thumb: #484f58;
+      --scrollbar-track: #0d1117;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .terminal {
+      height: 100dvh;
+      width: 100%;
+      overflow-y: auto;
+      padding: 20px 24px 48px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      .terminal {
+        scrollbar-width: auto;
+      }
+      .terminal::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+      }
+      .terminal::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+      }
+      .terminal::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+      }
+    }
+
+    .output {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .line {
+      min-height: 1.5em;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .pre-line {
+      min-height: 1.5em;
+      white-space: pre;
+      overflow-x: auto;
+    }
+
+    .prompt {
+      font-weight: 700;
+      color: var(--fg);
+      user-select: none;
+      white-space: pre;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .err {
+      color: var(--err);
+    }
+
+    .bold {
+      font-weight: 700;
+    }
+
+    a,
+    .cmd-link {
+      color: var(--link);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      background: none;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    a:hover,
+    .cmd-link:hover {
+      background: rgba(88, 166, 255, 0.14);
+    }
+
+    a:focus-visible,
+    .cmd-link:focus-visible {
+      outline: 1px solid var(--link);
+      outline-offset: 2px;
+    }
+
+    .input-form {
+      display: flex;
+      align-items: baseline;
+      width: 100%;
+    }
+
+    .input-field {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: 0;
+      outline: 0;
+      color: var(--fg);
+      font: inherit;
+      caret-color: var(--fg);
+      padding: 0;
+      margin: 0;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media (max-width: 640px) {
+      .terminal {
+        padding: 14px 12px 36px;
+        font-size: 13px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="terminal" id="terminal" aria-label="Interactive developer terminal">
+    <div id="output" class="output" role="log" aria-live="polite" aria-relevant="additions"></div>
+    <form id="prompt-form" class="input-form" autocomplete="off">
+      <label for="cmd-input" class="sr-only">Terminal command input</label>
+      <span id="prompt-label" class="prompt" aria-hidden="true">liam@sfu ~ % </span>
+      <input
+        id="cmd-input"
+        class="input-field"
+        type="text"
+        autocapitalize="off"
+        autocorrect="off"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button type="submit" class="sr-only">Run command</button>
+    </form>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const REPOS = {
+        "Unmute": {
+          name: "Unmute",
+          isSymlink: false,
+          url: "https://github.com/WeakProgrammer07/Unmute",
+          clone: "https://github.com/WeakProgrammer07/Unmute.git",
+          short: "meeting voice proxy (python, flask)",
+          readme: [
+            "UNMUTE",
+            "https://github.com/WeakProgrammer07/Unmute",
+            "",
+            "A meeting voice proxy that gives everyone an equal voice in the room.",
+            "Listens to your call, detects cues like 'any questions?' or your name,",
+            "and delivers typed responses via ElevenLabs + Audio MIDI / BlackHole.",
+            "",
+            "Stack: Python, Flask, Flask-SocketIO, ElevenLabs, WebSockets, HTML",
+            "Tip:   run 'open Unmute' or 'open .' here to open the GitHub repo."
+          ].join("\n")
+        },
+        "capstone-project": {
+          name: "capstone-project",
+          isSymlink: false,
+          url: "https://github.com/WeakProgrammer07/capstone-project-WeakProgrammer07",
+          clone: "https://github.com/WeakProgrammer07/capstone-project-WeakProgrammer07.git",
+          short: "fake news detector, 94.7% acc (node, tf.js)",
+          readme: [
+            "FAKE NEWS DETECTOR (capstone-project-WeakProgrammer07)",
+            "https://github.com/WeakProgrammer07/capstone-project-WeakProgrammer07",
+            "",
+            "Full-stack misinformation classifier using a multi-threaded TF-IDF",
+            "vectorization pipeline and TensorFlow.js neural network (94.7% test",
+            "accuracy, validated via precision, recall, and F1 score).",
+            "Backed by Node.js/Express with user auth for real-time predictions.",
+            "",
+            "Stack: JavaScript, Node.js, Express, TensorFlow.js, TF-IDF",
+            "Tip:   run 'open capstone-project' or 'open .' here to open the repo."
+          ].join("\n")
+        },
+        "valentines_day": {
+          name: "valentines_day",
+          isSymlink: false,
+          url: "https://github.com/WeakProgrammer07/valentines_day",
+          live: "https://weakprogrammer07.github.io/valentines_day/",
+          clone: "https://github.com/WeakProgrammer07/valentines_day.git",
+          short: "flowers on click (html, js)",
+          readme: [
+            "VALENTINES_DAY",
+            "Repo: https://github.com/WeakProgrammer07/valentines_day",
+            "Live: https://weakprogrammer07.github.io/valentines_day/",
+            "",
+            "Interactive web canvas: click anywhere to bloom animated flowers.",
+            "",
+            "Stack: HTML, CSS, JavaScript, GitHub Pages",
+            "Tip:   run 'open valentines_day' for repo, or 'open live' for live demo."
+          ].join("\n")
+        },
+        "hyperlytics": {
+          name: "hyperlytics",
+          isSymlink: true,
+          target: "grqphical/hyperlytics",
+          url: "https://github.com/grqphical/hyperlytics",
+          devpost: "https://devpost.com/software/noneuclidian-sports-analysis-visualization",
+          clone: "https://github.com/grqphical/hyperlytics.git",
+          short: "-> grqphical/hyperlytics (stormhacks '26)",
+          readme: [
+            "HYPERLYTICS (StormHacks 2026)",
+            "Repo:    https://github.com/grqphical/hyperlytics",
+            "Devpost: https://devpost.com/software/noneuclidian-sports-analysis-visualization",
+            "",
+            "Non-Euclidean sports data visualization web app built with two teammates",
+            "to compare NBA and NHL players across offence, defence, and physicality.",
+            "Python/SQLite pipeline maps league percentiles onto a 3D Poincare Ball",
+            "in an interactive React, Three.js, Tailwind CSS, and FastAPI app.",
+            "",
+            "Stack: Python, FastAPI, SQLite, TypeScript, React, Three.js, Tailwind CSS",
+            "Tip:   run 'open hyperlytics' for repo, or 'open devpost' for Devpost."
+          ].join("\n")
+        }
+      };
+
+      const LINKS = {
+        github: "https://github.com/WeakProgrammer07",
+        repos: "https://github.com/WeakProgrammer07?tab=repositories&type=public",
+        linkedin: "https://www.linkedin.com/in/liamwallace07",
+        instagram: "https://www.instagram.com/liamw.yyc",
+        email: "mailto:law16@sfu.ca",
+        resume: "https://github.com/WeakProgrammer07/WeakProgrammer07/blob/main/resume.md",
+        live: REPOS["valentines_day"].live,
+        devpost: REPOS["hyperlytics"].devpost
+      };
+
+      const RESUME_TXT = [
+        "EDUCATION",
+        "  Simon Fraser University, Burnaby, BC                     Sep 2025 - Apr 2029",
+        "  BSc Computing Science, Minor in Cognitive Science              GPA 3.96/4.33",
+        "  Awards: SFU Alumni Scholarship Recipient",
+        "  Coursework: Data Structures, Probability & Computing, CS I & II,",
+        "              Calculus II, Discrete Math I, Linear Algebra, Cognitive Science",
+        "",
+        "EXPERIENCE",
+        "  Outlier AI (Remote) | Freelance AI Trainer                Mar 2026 - Present",
+        "    - Evaluate generative AI outputs for accuracy, bias, syntax & performance",
+        "    - Apply RLHF ranking and targeted algorithmic corrections",
+        "",
+        "  WinSport (Calgary, AB)                                   Nov 2023 - Aug 2026",
+        "    - Archery Coach (Summer 2025, 2026): tailored drills, 100% incident-free",
+        "    - Ski Instructor (2023 - 2025): technical coaching for all skill levels",
+        "    - Summer Camp Instructor (Summer 2024): supervised camp activities",
+        "",
+        "PROJECTS",
+        "  Hyperlytics (StormHacks '26)                                        Oct 2026",
+        "    - Python/SQLite/FastAPI pipeline + React/Three.js 3D Poincare Ball UI",
+        "    - Compares NBA & NHL players across offence, defence, and physicality",
+        "",
+        "  Rush Hour A* Puzzle Solver (Java)                                  Fall 2026",
+        "    - Optimal A* solver (PriorityQueue + lazy HashMap): 61 puzzles in 93.16ms",
+        "    - Immutable byte[] states w/ cached hashCode(); 1.66x faster than BFS",
+        "",
+        "  Fake News Detector (Node.js, Express, TensorFlow.js)             Spring 2025",
+        "    - Multi-threaded TF-IDF pipeline + TensorFlow.js NN (94.7% test accuracy)",
+        "    - Express backend with user auth for real-time article predictions",
+        "",
+        "VOLUNTEERING",
+        "  Simon Fraser University | Math Peer Tutor                 Sep 2026 - Present",
+        "    - Tutor undergraduate students in university calculus",
+        "",
+        "SKILLS & CERTIFICATIONS",
+        "  languages   python, java, c, sql (sqlite), javascript, typescript, html, css",
+        "  frameworks  fastapi, node.js, express, react, three.js, tensorflow.js,",
+        "              tailwind css, flask, git, linux",
+        "  certs       Google AI Professional (May 2026), Standard First Aid / CPR-C,",
+        "              CSIA Level 1 (Mar 2023)"
+      ].join("\n");
+
+      const ABOUT_TXT = [
+        "Liam Wallace (WeakProgrammer07)",
+        "BSc Computing Science, Minor in Cognitive Science @ Simon Fraser University",
+        "GPA: 3.96/4.33 | SFU Alumni Scholarship Recipient",
+        "Location: Burnaby, BC / Calgary, AB"
+      ].join("\n");
+
+      const STACK_TXT = [
+        "languages   python, java, c, sql (sqlite), javascript, typescript, html, css",
+        "frameworks  fastapi, node.js, express, react, three.js, tensorflow.js,",
+        "            tailwind css, flask, git, linux",
+        "certs       Google AI Professional (May 2026), Standard First Aid / CPR-C,",
+        "            CSIA Level 1 (Mar 2023)"
+      ].join("\n");
+
+      const LINKS_TXT = [
+        "email       law16@sfu.ca",
+        "github      https://github.com/WeakProgrammer07",
+        "repos       https://github.com/WeakProgrammer07?tab=repositories&type=public",
+        "linkedin    https://www.linkedin.com/in/liamwallace07",
+        "instagram   https://www.instagram.com/liamw.yyc",
+        "resume      https://github.com/WeakProgrammer07/WeakProgrammer07/blob/main/resume.md"
+      ].join("\n");
+
+      const FS = {
+        type: "dir",
+        children: {
+          "about.txt": { type: "file", content: ABOUT_TXT },
+          "resume.txt": { type: "file", content: RESUME_TXT },
+          "stack.txt": { type: "file", content: STACK_TXT },
+          ".links": { type: "file", hidden: true, content: LINKS_TXT },
+          "repos": {
+            type: "dir",
+            children: Object.fromEntries(
+              Object.values(REPOS).map((r) => [
+                r.name,
+                {
+                  type: "dir",
+                  repo: r,
+                  children: {
+                    "README.txt": { type: "file", content: r.readme }
+                  }
+                }
+              ])
+            )
+          }
+        }
+      };
+
+      const COMMANDS = [
+        "help", "whoami", "pwd", "ls", "cd", "cat", "open",
+        "tree", "grep", "history", "clear", "echo", "date", "uname", "exit"
+      ];
+
+      const terminalEl = document.getElementById("terminal");
+      const outputEl = document.getElementById("output");
+      const formEl = document.getElementById("prompt-form");
+      const promptLabelEl = document.getElementById("prompt-label");
+      const inputEl = document.getElementById("cmd-input");
+
+      let cwd = [];
+      let prevCwd = [];
+      let history = [];
+      let historyIdx = 0;
+      let draftInput = "";
+      let closed = false;
+
+      function formatCwd(parts) {
+        return parts.length === 0 ? "~" : "~/" + parts.join("/");
+      }
+
+      function promptText() {
+        return `liam@sfu ${formatCwd(cwd)} % `;
+      }
+
+      function updatePrompt() {
+        promptLabelEl.textContent = closed ? "" : promptText();
+      }
+
+      function scrollToBottom() {
+        terminalEl.scrollTop = terminalEl.scrollHeight;
+      }
+
+      function appendLine(text = "", className = "line") {
+        const div = document.createElement("div");
+        div.className = className;
+        div.textContent = text;
+        outputEl.appendChild(div);
+        return div;
+      }
+
+      function appendNodeLine(nodes, className = "line") {
+        const div = document.createElement("div");
+        div.className = className;
+        for (const n of nodes) {
+          if (typeof n === "string") {
+            div.appendChild(document.createTextNode(n));
+          } else {
+            div.appendChild(n);
+          }
+        }
+        outputEl.appendChild(div);
+        return div;
+      }
+
+      function makeExternalLink(label, href) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = label;
+        return a;
+      }
+
+      function makeCmdLink(label, cmdStr) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cmd-link";
+        btn.textContent = label;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (closed) return;
+          runLine(cmdStr);
+          inputEl.focus();
+        });
+        return btn;
+      }
+
+      function resolvePath(raw) {
+        if (!raw || raw === "~") return [];
+        let base;
+        let rest = raw;
+        if (rest.startsWith("~/")) {
+          base = [];
+          rest = rest.slice(2);
+        } else if (rest.startsWith("/home/liam")) {
+          base = [];
+          rest = rest.slice("/home/liam".length).replace(/^\/+/, "");
+        } else if (rest.startsWith("/")) {
+          base = [];
+          rest = rest.slice(1);
+        } else {
+          base = [...cwd];
+        }
+        for (const seg of rest.split("/")) {
+          if (!seg || seg === ".") continue;
+          if (seg === "..") {
+            if (base.length > 0) base.pop();
+          } else {
+            base.push(seg);
+          }
+        }
+        return base;
+      }
+
+      function getNode(parts) {
+        let cur = FS;
+        for (const p of parts) {
+          if (!cur || cur.type !== "dir" || !Object.prototype.hasOwnProperty.call(cur.children, p)) {
+            return null;
+          }
+          cur = cur.children[p];
+        }
+        return cur;
+      }
+
+      function renderLs(args) {
+        let showAll = false;
+        let longFmt = false;
+        let targetArg = null;
+
+        for (const a of args) {
+          if (a.startsWith("-") && a.length > 1) {
+            if (a.includes("a")) showAll = true;
+            if (a.includes("l")) longFmt = true;
+          } else if (!targetArg) {
+            targetArg = a;
+          }
+        }
+
+        const targetParts = targetArg ? resolvePath(targetArg) : [...cwd];
+        const node = getNode(targetParts);
+        if (!node) {
+          appendLine(`ls: ${targetArg}: No such file or directory`, "line err");
+          return;
+        }
+
+        if (node.type === "file") {
+          const fname = targetParts[targetParts.length - 1];
+          appendLine(longFmt ? `-rw-r--r--  liam  ${fname}` : fname, "pre-line");
+          return;
+        }
+
+        const entries = Object.entries(node.children).filter(
+          ([, child]) => showAll || !child.hidden
+        );
+
+        if (!longFmt) {
+          const rowNodes = [];
+          entries.forEach(([name, child], idx) => {
+            if (idx > 0) rowNodes.push("  ");
+            const fullPath = formatCwd([...targetParts, name]);
+            if (child.type === "dir") {
+              rowNodes.push(makeCmdLink(child.repo && child.repo.isSymlink ? name : name + "/", `cd ${fullPath} && ls -l`));
+            } else {
+              rowNodes.push(makeCmdLink(name, `cat ${fullPath}`));
+            }
+          });
+          appendNodeLine(rowNodes, "line");
+          return;
+        }
+
+        for (const [name, child] of entries) {
+          const fullPath = formatCwd([...targetParts, name]);
+          if (child.repo) {
+            const r = child.repo;
+            const perm = r.isSymlink ? "lrwxr-xr-x" : "drwxr-xr-x";
+            const disp = r.isSymlink ? name : name + "/";
+            const pad = " ".repeat(Math.max(2, 20 - disp.length));
+            const nodes = [
+              `${perm}  liam  `,
+              makeExternalLink(disp, r.url),
+              pad + r.short
+            ];
+            if (r.live) {
+              nodes.push(" [", makeExternalLink("live", r.live), "]");
+            }
+            if (r.devpost) {
+              nodes.push(" [", makeExternalLink("devpost", r.devpost), "]");
+            }
+            nodes.push("  ", makeCmdLink("[readme]", `cat ${fullPath}/README.txt`));
+            appendNodeLine(nodes, "pre-line");
+          } else if (child.type === "dir") {
+            const disp = name + "/";
+            const pad = " ".repeat(Math.max(2, 20 - disp.length));
+            appendNodeLine([
+              "drwxr-xr-x  liam  ",
+              makeCmdLink(disp, `cd ${fullPath} && ls -l`),
+              pad + "public repositories"
+            ], "pre-line");
+          } else {
+            const pad = " ".repeat(Math.max(2, 20 - name.length));
+            const note =
+              name === "resume.txt" ? "full resume (dec 2026)" :
+              name === "about.txt" ? "bio & education" :
+              name === "stack.txt" ? "languages, frameworks & certs" :
+              name === ".links" ? "contact & social links" :
+              name === "README.txt" ? "project overview" : "";
+            appendNodeLine([
+              "-rw-r--r--  liam  ",
+              makeCmdLink(name, `cat ${fullPath}`),
+              pad + note
+            ], "pre-line");
+          }
+        }
+      }
+
+      function renderCat(args) {
+        if (args.length === 0) {
+          appendLine("usage: cat <file>  (try: cat resume.txt)", "line muted");
+          return;
+        }
+        for (const arg of args) {
+          const parts = resolvePath(arg);
+          const node = getNode(parts);
+          if (!node) {
+            appendLine(`cat: ${arg}: No such file or directory`, "line err");
+            continue;
+          }
+          if (node.type === "dir") {
+            appendLine(`cat: ${arg}: Is a directory`, "line err");
+            continue;
+          }
+          const lines = node.content.split("\n");
+          for (const ln of lines) {
+            const urlMatch = ln.match(/(https?:\/\/\S+|mailto:\S+)/);
+            if (urlMatch) {
+              const url = urlMatch[1];
+              const idx = ln.indexOf(url);
+              appendNodeLine([
+                ln.slice(0, idx),
+                makeExternalLink(url, url),
+                ln.slice(idx + url.length)
+              ], "pre-line");
+            } else if (ln.includes("law16@sfu.ca")) {
+              const idx = ln.indexOf("law16@sfu.ca");
+              appendNodeLine([
+                ln.slice(0, idx),
+                makeExternalLink("law16@sfu.ca", "mailto:law16@sfu.ca"),
+                ln.slice(idx + "law16@sfu.ca".length)
+              ], "pre-line");
+            } else {
+              appendLine(ln, "pre-line");
+            }
+          }
+        }
+      }
+
+      function renderOpen(args) {
+        if (args.length === 0) {
+          appendLine("usage: open <repo|link>  (e.g. open Unmute, open hyperlytics, open linkedin)", "line muted");
+          return;
+        }
+        const raw = args[0].replace(/\/+$/, "");
+        let url = null;
+        let label = raw;
+
+        if (raw === ".") {
+          const node = getNode(cwd);
+          if (node && node.repo) {
+            url = node.repo.url;
+            label = node.repo.name;
+          } else {
+            url = LINKS.github;
+            label = "github";
+          }
+        } else {
+          const low = raw.toLowerCase();
+          const repoMatch = Object.values(REPOS).find(
+            (r) => r.name.toLowerCase() === low || `repos/${r.name.toLowerCase()}` === low || `~/repos/${r.name.toLowerCase()}` === low
+          );
+          if (repoMatch) {
+            url = repoMatch.url;
+            label = repoMatch.name;
+          } else if (Object.prototype.hasOwnProperty.call(LINKS, low)) {
+            url = LINKS[low];
+            label = low;
+          }
+        }
+
+        if (!url) {
+          appendLine(`open: '${raw}' not found. try: Unmute, capstone-project, valentines_day, hyperlytics, linkedin, github`, "line err");
+          return;
+        }
+
+        appendNodeLine([`opening ${label}: `, makeExternalLink(url, url)], "line");
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+
+      function renderTree() {
+        const lines = [
+          "~",
+          "├── about.txt",
+          "├── resume.txt",
+          "├── stack.txt",
+          "├── .links",
+          "└── repos/",
+          "    ├── Unmute/            -> github.com/WeakProgrammer07/Unmute",
+          "    ├── capstone-project/  -> github.com/WeakProgrammer07/capstone-project-WeakProgrammer07",
+          "    ├── valentines_day/    -> github.com/WeakProgrammer07/valentines_day",
+          "    └── hyperlytics        -> grqphical/hyperlytics"
+        ];
+        for (const l of lines) appendLine(l, "pre-line");
+      }
+
+      function renderGrep(args) {
+        if (args.length === 0) {
+          appendLine("usage: grep <pattern>  (e.g. grep python)", "line muted");
+          return;
+        }
+        const query = args.join(" ").toLowerCase();
+        const files = [
+          ["about.txt", ABOUT_TXT],
+          ["resume.txt", RESUME_TXT],
+          ["stack.txt", STACK_TXT],
+          [".links", LINKS_TXT],
+          ...Object.values(REPOS).map((r) => [`repos/${r.name}/README.txt`, r.readme])
+        ];
+        let hits = 0;
+        for (const [path, content] of files) {
+          content.split("\n").forEach((line, idx) => {
+            if (line.toLowerCase().includes(query)) {
+              appendLine(`${path}:${idx + 1}: ${line}`, "pre-line");
+              hits++;
+            }
+          });
+        }
+        if (hits === 0) {
+          appendLine(`grep: no matches for '${args.join(" ")}'`, "line muted");
+        }
+      }
+
+      function executeSingle(rawCmd) {
+        const trimmed = rawCmd.trim();
+        if (!trimmed) return;
+        const tokens = trimmed.split(/\s+/);
+        const cmd = tokens[0];
+        const args = tokens.slice(1);
+
+        switch (cmd) {
+          case "help": {
+            const helpLines = [
+              "commands:",
+              "  whoami              profile summary",
+              "  ls [-la] [path]     list files or repos (entries are clickable)",
+              "  cd [path]           change directory (e.g. cd repos, cd .., cd ~)",
+              "  pwd                 print working directory",
+              "  cat <file>          read a file (resume.txt, stack.txt, about.txt, .links, README.txt)",
+              "  open <target>       open repo or link (Unmute, hyperlytics, live, devpost, linkedin, github)",
+              "  tree                show directory tree",
+              "  grep <text>         search across resume and project READMEs",
+              "  history             show command history",
+              "  clear               clear terminal (or Ctrl+L)",
+              "  exit                close session"
+            ];
+            for (const l of helpLines) appendLine(l, "pre-line");
+            break;
+          }
+          case "whoami":
+            for (const l of ABOUT_TXT.split("\n")) appendLine(l, "line");
+            break;
+          case "pwd":
+            appendLine(cwd.length === 0 ? "/home/liam" : "/home/liam/" + cwd.join("/"), "line");
+            break;
+          case "ls":
+            renderLs(args);
+            break;
+          case "cd": {
+            const target = args[0] || "~";
+            if (target === "-") {
+              const tmp = [...cwd];
+              cwd = [...prevCwd];
+              prevCwd = tmp;
+              appendLine(formatCwd(cwd), "line");
+              updatePrompt();
+              break;
+            }
+            const nextParts = resolvePath(target);
+            const node = getNode(nextParts);
+            if (!node) {
+              appendLine(`cd: no such file or directory: ${target}`, "line err");
+            } else if (node.type !== "dir") {
+              appendLine(`cd: not a directory: ${target}`, "line err");
+            } else {
+              prevCwd = [...cwd];
+              cwd = nextParts;
+              updatePrompt();
+            }
+            break;
+          }
+          case "cat":
+            renderCat(args);
+            break;
+          case "open":
+            renderOpen(args);
+            break;
+          case "tree":
+            renderTree();
+            break;
+          case "grep":
+            renderGrep(args);
+            break;
+          case "history":
+            history.forEach((h, i) => appendLine(`${String(i + 1).padStart(4, " ")}  ${h}`, "pre-line"));
+            break;
+          case "clear":
+            outputEl.textContent = "";
+            break;
+          case "echo":
+            appendLine(args.join(" "), "line");
+            break;
+          case "date":
+            appendLine(new Date().toString(), "line");
+            break;
+          case "uname":
+            appendLine(
+              args.includes("-a")
+                ? "Darwin sfu.local 24.0.0 arm64 WeakProgrammer07"
+                : "Darwin",
+              "line"
+            );
+            break;
+          case "sudo":
+            appendLine("liam is not in the sudoers file. This incident will be reported.", "line err");
+            break;
+          case "exit":
+          case "logout":
+            appendLine("logout", "line muted");
+            appendLine("Connection to weakprogrammer07.github.io closed. (press Enter to reconnect)", "line muted");
+            closed = true;
+            updatePrompt();
+            break;
+          default:
+            appendLine(`zsh: command not found: ${cmd} (type 'help')`, "line err");
+        }
+      }
+
+      function runLine(rawLine, recordHistory = true) {
+        const promptSpan = document.createElement("span");
+        promptSpan.className = "prompt";
+        promptSpan.textContent = promptText();
+        appendNodeLine([promptSpan, rawLine], "line");
+
+        const trimmed = rawLine.trim();
+        if (trimmed && recordHistory) {
+          if (history[history.length - 1] !== trimmed) {
+            history.push(trimmed);
+          }
+          historyIdx = history.length;
+          draftInput = "";
+        }
+
+        if (trimmed) {
+          const segments = trimmed.split(/\s*&&\s*/);
+          for (const seg of segments) {
+            executeSingle(seg);
+          }
+        }
+        appendLine("", "line");
+        scrollToBottom();
+      }
+
+      function autocomplete() {
+        const val = inputEl.value;
+        const parts = val.split(/\s+/);
+        const isFirst = parts.length === 1 && !val.endsWith(" ");
+
+        if (isFirst) {
+          const prefix = parts[0];
+          const matches = COMMANDS.filter((c) => c.startsWith(prefix));
+          if (matches.length === 1) {
+            inputEl.value = matches[0] + " ";
+          } else if (matches.length > 1) {
+            const promptSpan = document.createElement("span");
+            promptSpan.className = "prompt";
+            promptSpan.textContent = promptText();
+            appendNodeLine([promptSpan, val], "line");
+            appendLine(matches.join("  "), "line muted");
+            scrollToBottom();
+          }
+          return;
+        }
+
+        const cmd = parts[0];
+        const partial = val.endsWith(" ") ? "" : parts[parts.length - 1];
+        const prefixBefore = val.slice(0, val.length - partial.length);
+
+        let candidates = [];
+        if (cmd === "open") {
+          candidates = [...Object.keys(REPOS), ...Object.keys(LINKS)];
+          const matches = candidates.filter((c) => c.toLowerCase().startsWith(partial.toLowerCase()));
+          if (matches.length === 1) {
+            inputEl.value = prefixBefore + matches[0];
+          } else if (matches.length > 1) {
+            const promptSpan = document.createElement("span");
+            promptSpan.className = "prompt";
+            promptSpan.textContent = promptText();
+            appendNodeLine([promptSpan, val], "line");
+            appendLine(matches.join("  "), "line muted");
+            scrollToBottom();
+          }
+          return;
+        }
+
+        const slashIdx = partial.lastIndexOf("/");
+        const dirPart = slashIdx >= 0 ? partial.slice(0, slashIdx + 1) : "";
+        const basePart = slashIdx >= 0 ? partial.slice(slashIdx + 1) : partial;
+        const targetDirParts = dirPart ? resolvePath(dirPart) : [...cwd];
+        const dirNode = getNode(targetDirParts);
+        if (!dirNode || dirNode.type !== "dir") return;
+
+        const matches = Object.entries(dirNode.children)
+          .filter(([name, child]) => (!child.hidden || basePart.startsWith(".")) && name.startsWith(basePart))
+          .map(([name, child]) => (child.type === "dir" ? name + "/" : name));
+
+        if (matches.length === 1) {
+          inputEl.value = prefixBefore + dirPart + matches[0];
+        } else if (matches.length > 1) {
+          const promptSpan = document.createElement("span");
+          promptSpan.className = "prompt";
+          promptSpan.textContent = promptText();
+          appendNodeLine([promptSpan, val], "line");
+          appendLine(matches.join("  "), "line muted");
+          scrollToBottom();
+        }
+      }
+
+      formEl.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (closed) {
+          closed = false;
+          inputEl.value = "";
+          updatePrompt();
+          appendLine("reconnected to weakprogrammer07.github.io", "line muted");
+          appendLine("", "line");
+          scrollToBottom();
+          return;
+        }
+        const value = inputEl.value;
+        inputEl.value = "";
+        runLine(value);
+      });
+
+      inputEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          if (event.isComposing || event.keyCode === 229) {
+            return;
+          }
+          formEl.requestSubmit();
+          return;
+        }
+
+        if (closed) return;
+
+        if (event.key === "Tab") {
+          event.preventDefault();
+          autocomplete();
+          return;
+        }
+
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          if (history.length === 0) return;
+          if (historyIdx === history.length) {
+            draftInput = inputEl.value;
+          }
+          if (historyIdx > 0) {
+            historyIdx--;
+            inputEl.value = history[historyIdx];
+          }
+          return;
+        }
+
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          if (historyIdx < history.length) {
+            historyIdx++;
+            inputEl.value = historyIdx === history.length ? draftInput : history[historyIdx];
+          }
+          return;
+        }
+
+        if (event.ctrlKey && event.key.toLowerCase() === "c") {
+          event.preventDefault();
+          const promptSpan = document.createElement("span");
+          promptSpan.className = "prompt";
+          promptSpan.textContent = promptText();
+          appendNodeLine([promptSpan, inputEl.value + "^C"], "line");
+          inputEl.value = "";
+          scrollToBottom();
+          return;
+        }
+
+        if (event.ctrlKey && event.key.toLowerCase() === "l") {
+          event.preventDefault();
+          outputEl.textContent = "";
+          return;
+        }
+
+        if (event.ctrlKey && event.key.toLowerCase() === "u") {
+          event.preventDefault();
+          inputEl.value = "";
+        }
+      });
+
+      terminalEl.addEventListener("click", () => {
+        const sel = window.getSelection();
+        if (sel && sel.toString().length > 0) return;
+        inputEl.focus();
+      });
+
+      // Boot session
+      appendLine("WeakProgrammer07 — interactive shell (type 'help', 'cat resume.txt', or 'ls -l repos')", "line muted");
+      appendLine("", "line");
+      runLine("ls -l ~/repos", false);
+      updatePrompt();
+      inputEl.focus();
+    })();
+  </script>
+</body>
+</html>
