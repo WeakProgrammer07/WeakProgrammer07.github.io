@@ -982,8 +982,9 @@
       });
 
       // Boot session
-      appendLine("WeakProgrammer07 — interactive shell (type 'help', 'cat resume.txt', or 'ls -l repos')", "line muted");
+      appendLine("WeakProgrammer07 — interactive shell", "line muted");
       appendLine("", "line");
+      runLine("help", false);
       runLine("ls -l ~/repos", false);
       updatePrompt();
       inputEl.focus();
